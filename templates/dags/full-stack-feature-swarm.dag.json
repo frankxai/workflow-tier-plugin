@@ -1,0 +1,143 @@
+{
+  "schema_version": "mission-dag.v1",
+  "mission_id": "full-stack-feature-swarm",
+  "title": "Full-Stack Feature Swarm with Isolated Write Lanes",
+  "description": "Architects a feature spec, fans out parallel implementation across disjoint API, UI, and gated auth lanes, runs integration tests, and gates on an independent verifier.",
+  "owner": "engineering-intelligence",
+  "nodes": [
+    {
+      "id": "feature-architect",
+      "role": "architect",
+      "description": "Define API contracts, component boundaries, and write-lane partitioning before implementation.",
+      "model_tier": "opus",
+      "depends_on": [],
+      "write_paths": [
+        "docs/specs/feature-architecture.md"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": []
+    },
+    {
+      "id": "api-lane-maker",
+      "role": "maker",
+      "description": "Implement backend handlers and domain validation inside the isolated API write lane.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "feature-architect"
+      ],
+      "write_paths": [
+        "src/api/features/**"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": [],
+      "checks": [
+        "api-unit-tests"
+      ]
+    },
+    {
+      "id": "ui-lane-maker",
+      "role": "maker",
+      "description": "Implement UI views and state hooks inside the isolated frontend component lane.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "feature-architect"
+      ],
+      "write_paths": [
+        "src/components/features/**"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": [],
+      "checks": [
+        "component-tests",
+        "a11y-check"
+      ]
+    },
+    {
+      "id": "auth-guard-maker",
+      "role": "maker",
+      "description": "Wire authorization policy for new feature routes under an explicit human gate.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "feature-architect"
+      ],
+      "write_paths": [
+        "src/auth/feature-policy.ts"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": [
+        {
+          "gate_id": "gate-auth-feature-policy",
+          "protected_surface": "auth",
+          "reason": "Modifies authorization policy rules for feature route access.",
+          "approval_mechanism": "pr-gate",
+          "required_before_merge": true
+        }
+      ],
+      "checks": [
+        "auth-policy-tests"
+      ]
+    },
+    {
+      "id": "integration-test-maker",
+      "role": "maker",
+      "description": "Author end-to-end integration tests after all implementation lanes complete.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "api-lane-maker",
+        "ui-lane-maker",
+        "auth-guard-maker"
+      ],
+      "write_paths": [
+        "tests/integration/features/**"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": [],
+      "checks": [
+        "integration-suite"
+      ]
+    },
+    {
+      "id": "independent-feature-verifier",
+      "role": "verifier",
+      "description": "Independent verifier executing full test suite, typecheck, and protected-gate inspection with zero write access.",
+      "model_tier": "opus",
+      "depends_on": [
+        "feature-architect",
+        "api-lane-maker",
+        "ui-lane-maker",
+        "auth-guard-maker",
+        "integration-test-maker"
+      ],
+      "write_paths": [],
+      "is_independent_verifier": true,
+      "human_gates": [],
+      "checks": [
+        "full-test-suite",
+        "human-gate-audit",
+        "exact-sha-receipt"
+      ]
+    }
+  ],
+  "run_receipt": {
+    "receipt_schema": "run-receipt.v1",
+    "head_sha_binding": true,
+    "verifier_signoff_required": true,
+    "fail_closed_on_missing_receipt": true,
+    "required_fields": [
+      "mission_id",
+      "head_sha",
+      "started_at",
+      "completed_at",
+      "node_outcomes",
+      "verifier_node_id",
+      "verifier_verdict",
+      "human_gate_decisions",
+      "test_summary"
+    ],
+    "artifact_paths": [
+      "docs/specs/feature-architecture.md",
+      "reports/features/mission-receipt.json"
+    ],
+    "max_age_seconds": 7200
+  }
+}

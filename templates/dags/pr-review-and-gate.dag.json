@@ -1,0 +1,134 @@
+{
+  "schema_version": "mission-dag.v1",
+  "mission_id": "pr-review-and-gate",
+  "title": "PR Review and Fail-Closed Release Gate",
+  "description": "Parallel multi-perspective PR review across disjoint report lanes, followed by synthesis and an independent exact-SHA verifier gate.",
+  "owner": "engineering-intelligence",
+  "nodes": [
+    {
+      "id": "diff-scout",
+      "role": "scout",
+      "description": "Read exact-SHA PR diff, changed file list, and repository checks without modifying files.",
+      "model_tier": "haiku",
+      "depends_on": [],
+      "write_paths": [],
+      "is_independent_verifier": false,
+      "human_gates": [],
+      "outputs": [
+        "changed_files",
+        "head_sha"
+      ]
+    },
+    {
+      "id": "security-reviewer",
+      "role": "reviewer",
+      "description": "Audit changed source files for auth, secrets, injection, and protected-path hazards.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "diff-scout"
+      ],
+      "write_paths": [
+        "reports/pr-review/security.json"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": [],
+      "checks": [
+        "secret-scan",
+        "protected-path-audit"
+      ]
+    },
+    {
+      "id": "correctness-reviewer",
+      "role": "reviewer",
+      "description": "Verify logic correctness, edge cases, error handling, and regression coverage.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "diff-scout"
+      ],
+      "write_paths": [
+        "reports/pr-review/correctness.json"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": [],
+      "checks": [
+        "unit-tests",
+        "edge-case-audit"
+      ]
+    },
+    {
+      "id": "architecture-reviewer",
+      "role": "reviewer",
+      "description": "Check API contracts, schema backwards-compatibility, and dependency hygiene.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "diff-scout"
+      ],
+      "write_paths": [
+        "reports/pr-review/architecture.json"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": [],
+      "checks": [
+        "schema-check",
+        "contract-diff"
+      ]
+    },
+    {
+      "id": "review-synthesizer",
+      "role": "synthesizer",
+      "description": "Merge lane reports into a single actionable PR review brief and draft gate checklist.",
+      "model_tier": "opus",
+      "depends_on": [
+        "security-reviewer",
+        "correctness-reviewer",
+        "architecture-reviewer"
+      ],
+      "write_paths": [
+        "reports/pr-review/summary.md"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": []
+    },
+    {
+      "id": "independent-release-verifier",
+      "role": "verifier",
+      "description": "Independent cross-context verifier checking exact head SHA, CI checks, and human gates with zero write access.",
+      "model_tier": "opus",
+      "depends_on": [
+        "security-reviewer",
+        "correctness-reviewer",
+        "architecture-reviewer",
+        "review-synthesizer"
+      ],
+      "write_paths": [],
+      "is_independent_verifier": true,
+      "human_gates": [],
+      "checks": [
+        "exact-sha-verification",
+        "ci-terminal-green",
+        "run-receipt-completeness"
+      ]
+    }
+  ],
+  "run_receipt": {
+    "receipt_schema": "run-receipt.v1",
+    "head_sha_binding": true,
+    "verifier_signoff_required": true,
+    "fail_closed_on_missing_receipt": true,
+    "required_fields": [
+      "mission_id",
+      "head_sha",
+      "started_at",
+      "completed_at",
+      "node_outcomes",
+      "verifier_node_id",
+      "verifier_verdict",
+      "test_summary"
+    ],
+    "artifact_paths": [
+      "reports/pr-review/summary.md",
+      "reports/pr-review/mission-receipt.json"
+    ],
+    "max_age_seconds": 3600
+  }
+}

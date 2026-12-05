@@ -1,0 +1,120 @@
+{
+  "schema_version": "mission-dag.v1",
+  "mission_id": "incident-root-cause-and-fix",
+  "title": "Incident Root Cause Analysis, Fix, and Verification",
+  "description": "Gathers incident timeline and blast radius in parallel, produces a targeted fix, adds a regression test and postmortem in parallel lanes, and enforces independent verification.",
+  "owner": "engineering-intelligence",
+  "nodes": [
+    {
+      "id": "timeline-collector",
+      "role": "scout",
+      "description": "Reconstruct commit, deploy, and error timeline around the incident window.",
+      "model_tier": "haiku",
+      "depends_on": [],
+      "write_paths": [
+        "reports/incidents/timeline.json"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": []
+    },
+    {
+      "id": "impact-analyst",
+      "role": "scout",
+      "description": "Measure affected endpoints, user impact, and blast radius in parallel with timeline collection.",
+      "model_tier": "sonnet",
+      "depends_on": [],
+      "write_paths": [
+        "reports/incidents/impact.json"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": []
+    },
+    {
+      "id": "root-cause-fixer",
+      "role": "maker",
+      "description": "Implement the minimal deterministic fix for the confirmed root cause.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "timeline-collector",
+        "impact-analyst"
+      ],
+      "write_paths": [
+        "src/services/recovery/**"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": []
+    },
+    {
+      "id": "regression-test-maker",
+      "role": "maker",
+      "description": "Add a failing-before-fix regression test covering the incident reproduction.",
+      "model_tier": "sonnet",
+      "depends_on": [
+        "root-cause-fixer"
+      ],
+      "write_paths": [
+        "tests/regression/incident/**"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": []
+    },
+    {
+      "id": "postmortem-scribe",
+      "role": "scribe",
+      "description": "Write blameless postmortem and prevention follow-ups in an isolated docs lane.",
+      "model_tier": "opus",
+      "depends_on": [
+        "timeline-collector",
+        "impact-analyst",
+        "root-cause-fixer"
+      ],
+      "write_paths": [
+        "docs/postmortems/incident-report.md"
+      ],
+      "is_independent_verifier": false,
+      "human_gates": []
+    },
+    {
+      "id": "independent-incident-verifier",
+      "role": "verifier",
+      "description": "Independent verifier reproducing the incident fix and running regression tests with zero write access.",
+      "model_tier": "opus",
+      "depends_on": [
+        "timeline-collector",
+        "impact-analyst",
+        "root-cause-fixer",
+        "regression-test-maker",
+        "postmortem-scribe"
+      ],
+      "write_paths": [],
+      "is_independent_verifier": true,
+      "human_gates": [],
+      "checks": [
+        "regression-repro",
+        "full-suite",
+        "exact-sha-receipt"
+      ]
+    }
+  ],
+  "run_receipt": {
+    "receipt_schema": "run-receipt.v1",
+    "head_sha_binding": true,
+    "verifier_signoff_required": true,
+    "fail_closed_on_missing_receipt": true,
+    "required_fields": [
+      "mission_id",
+      "head_sha",
+      "started_at",
+      "completed_at",
+      "node_outcomes",
+      "verifier_node_id",
+      "verifier_verdict",
+      "test_summary"
+    ],
+    "artifact_paths": [
+      "docs/postmortems/incident-report.md",
+      "reports/incidents/mission-receipt.json"
+    ],
+    "max_age_seconds": 3600
+  }
+}
