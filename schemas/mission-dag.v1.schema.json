@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://frankx.ai/schemas/mission-dag.v1.schema.json",
+  "title": "Mission DAG v1",
+  "description": "Typed multi-agent mission DAG specification enforcing parallel write-lane isolation, Maker != Checker verification, protected-path human gates, and exact-SHA run receipts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "mission_id",
+    "title",
+    "nodes",
+    "run_receipt"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "mission-dag.v1"
+    },
+    "mission_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$",
+      "minLength": 2,
+      "description": "Stable kebab/snake identifier for the mission template or run."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3
+    },
+    "description": {
+      "type": "string"
+    },
+    "owner": {
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/mission_node"
+      }
+    },
+    "run_receipt": {
+      "$ref": "#/$defs/run_receipt_contract"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "human_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gate_id",
+        "protected_surface",
+        "reason",
+        "approval_mechanism"
+      ],
+      "properties": {
+        "gate_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "minLength": 2
+        },
+        "protected_surface": {
+          "type": "string",
+          "enum": [
+            "github_workflows",
+            "package_manifest",
+            "auth",
+            "billing",
+            "dns",
+            "deploy_prod",
+            "secrets",
+            "other"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 5
+        },
+        "approval_mechanism": {
+          "type": "string",
+          "enum": [
+            "workflow-gates",
+            "pr-gate",
+            "human-ack"
+          ]
+        },
+        "required_before_merge": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "mission_node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "role",
+        "depends_on",
+        "write_paths",
+        "is_independent_verifier",
+        "human_gates"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "minLength": 2
+        },
+        "description": {
+          "type": "string"
+        },
+        "model_tier": {
+          "type": "string",
+          "enum": [
+            "haiku",
+            "sonnet",
+            "opus",
+            "inherit"
+          ]
+        },
+        "depends_on": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "write_paths": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "is_independent_verifier": {
+          "type": "boolean"
+        },
+        "human_gates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/human_gate"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "run_receipt_contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "receipt_schema",
+        "head_sha_binding",
+        "verifier_signoff_required",
+        "required_fields",
+        "artifact_paths"
+      ],
+      "properties": {
+        "receipt_schema": {
+          "type": "string",
+          "const": "run-receipt.v1"
+        },
+        "head_sha_binding": {
+          "type": "boolean",
+          "const": true
+        },
+        "verifier_signoff_required": {
+          "type": "boolean",
+          "const": true
+        },
+        "fail_closed_on_missing_receipt": {
+          "type": "boolean",
+          "default": true
+        },
+        "required_fields": {
+          "type": "array",
+          "minItems": 4,
+          "uniqueItems": true,
+          "allOf": [
+            { "contains": { "const": "mission_id" } },
+            { "contains": { "const": "head_sha" } },
+            { "contains": { "const": "node_outcomes" } },
+            { "contains": { "const": "verifier_verdict" } }
+          ],
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "artifact_paths": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "max_age_seconds": {
+          "type": "integer",
+          "minimum": 60
+        }
+      }
+    },
+    "run_receipt_payload": {
+      "type": "object",
+      "required": [
+        "receipt_schema",
+        "mission_id",
+        "head_sha",
+        "started_at",
+        "completed_at",
+        "node_outcomes",
+        "verifier_node_id",
+        "verifier_verdict",
+        "artifact_paths",
+        "test_summary"
+      ],
+      "properties": {
+        "receipt_schema": { "const": "run-receipt.v1" },
+        "mission_id": { "type": "string", "minLength": 2 },
+        "head_sha": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "completed_at": { "type": "string", "format": "date-time" },
+        "node_outcomes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["pass", "fail", "blocked", "skipped"]
+          }
+        },
+        "verifier_node_id": { "type": "string", "minLength": 1 },
+        "verifier_verdict": { "type": "string", "enum": ["pass", "block"] },
+        "human_gate_decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["gate_id", "decision", "decided_by"],
+            "properties": {
+              "gate_id": { "type": "string" },
+              "decision": { "type": "string", "enum": ["approved", "rejected", "pending"] },
+              "decided_by": { "type": "string" },
+              "decided_at": { "type": "string" }
+            }
+          }
+        },
+        "artifact_paths": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "test_summary": {
+          "type": "object",
+          "required": ["passed", "failed"],
+          "properties": {
+            "passed": { "type": "integer", "minimum": 0 },
+            "failed": { "type": "integer", "minimum": 0 },
+            "skipped": { "type": "integer", "minimum": 0 },
+            "command": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
